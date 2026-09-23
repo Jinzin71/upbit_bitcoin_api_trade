@@ -1,7 +1,8 @@
 streamlit>=1.30
 python-dotenv>=1.0
-pyupbit>=0.2.35
+pyupbit>=0.2.34
 pandas>=2.0
 numpy>=1.24
 plotly>=5.18
 requests>=2.31
+PyJWT>=2.0
