@@ -97,6 +97,9 @@ python main.py --reset-breaker   # 서킷브레이커 수동 해제 (엔진을 �
 
 ### GCP VM 상시 실행 (systemd)
 
+자동 설치: 저장소 폴더에서 `bash deploy/install.sh` — 가상환경 · 패키지 설치, `.env` 생성(처음 1회),
+테스트, 모의투자 1회 점검, systemd 서비스 등록 · 시작까지 한 번에 합니다. 수동으로 하려면 아래 설정을 쓰세요.
+
 `/etc/systemd/system/upbit-trend.service`:
 
 ```ini
