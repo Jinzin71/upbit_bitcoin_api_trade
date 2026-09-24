@@ -185,7 +185,8 @@ class TradingBot:
         flow = self.state.equity(prices) - before
         if abs(flow) > max(1_000.0, before * 0.001):
             self.risk.shift_equity_history(self.state, flow)
-            logger.info("외부 입출금 · 수동 거래 감지 %+,.0f원 → 서킷브레이커 기준 보정", flow)
+            # %-포맷은 ',' 플래그를 지원하지 않아 f-string으로 먼저 문자열을 만든다.
+            logger.info("외부 입출금 · 수동 거래 감지 %s → 서킷브레이커 기준 보정", f"{flow:+,.0f}원")
         self.save_state()
         return flow
 

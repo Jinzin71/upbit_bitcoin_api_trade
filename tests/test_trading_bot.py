@@ -1,5 +1,6 @@
 """trading_bot: 리밸런싱 · 리스크 사이클 통합 테스트 (가짜 업비트 · 텔레그램, 네트워크 없음)."""
 
+import logging
 from datetime import timedelta
 
 import numpy as np
@@ -188,6 +189,22 @@ def test_live_withdrawal_does_not_trip_circuit_breaker(tmp_path, notifier):
     bot.run_risk_cycle()
     assert bot.state.paused_until is None
     assert bot.state.cash_krw == pytest.approx(7_000_000)
+
+
+def test_withdrawal_log_message_formats_without_error(tmp_path, notifier, caplog):
+    # 회귀 테스트: "%+,.0f" 처럼 %-포맷에 ',' 플래그를 쓰면 로깅 모듈이 내부적으로
+    # ValueError 를 삼키고 조용히 오류만 남긴다 — 실제로는 record.getMessage()가 실패한다.
+    fake = FakeUpbit(default_closes(), krw_balance=10_000_000)
+    clock = Clock(NOW)
+    bot = make_bot(tmp_path, fake, notifier, paper=False, clock=clock)
+    bot.run_risk_cycle()
+    fake.balances["KRW"] -= 3_000_000                         # 사용자 출금 (총자산 −30%)
+    clock.advance(minutes=5)
+    with caplog.at_level(logging.INFO, logger="engine.bot"):
+        bot.run_risk_cycle()
+    records = [r for r in caplog.records if "외부 입출금" in r.getMessage()]
+    assert records, "출금 감지 로그가 기록되지 않았습니다"
+    assert "-3,000,000원" in records[0].getMessage()
 
 
 def test_live_capital_cap_limits_engine_cash(tmp_path, notifier):
