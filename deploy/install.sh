@@ -2,14 +2,17 @@
 # deploy/install.sh — GCP VM(리눅스)에 추세추종 엔진 설치 · systemd 서비스 등록
 #
 # 사용법 (저장소 폴더에서):
-#   bash deploy/install.sh            # 설치 + 모의투자 1회 점검 + 서비스 시작
-#   bash deploy/install.sh --no-start # 설치만 (서비스는 등록만, 시작 안 함)
+#   bash deploy/install.sh                    # 설치 + 모의투자 1회 점검 + 서비스 시작 (서비스명: upbit-trend)
+#   bash deploy/install.sh --no-start         # 설치만 (서비스는 등록만, 시작 안 함)
+#   SERVICE_NAME=upbit-trend-2 bash deploy/install.sh   # 같은 VM에 두 번째 계정용 엔진을 다른 이름으로 설치
 #
+# 같은 VM에서 계정을 여러 개 돌리려면 이 저장소를 별도 폴더로 각각 clone 하고
+# (예: ~/upbit_bitcoin_api_trade, ~/upbit_bitcoin_api_trade_2), 폴더마다 SERVICE_NAME 을 다르게 지정하세요.
 # 처음 실행 시 .env 가 없으면 .env.example 을 복사하고 멈춥니다 → 값을 채운 뒤 다시 실행하세요.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SERVICE="upbit-trend"
+SERVICE="${SERVICE_NAME:-upbit-trend}"
 RUN_USER="${SUDO_USER:-$(id -un)}"
 START=1
 [[ "${1:-}" == "--no-start" ]] && START=0
