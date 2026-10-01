@@ -100,7 +100,7 @@ class FakeUpbit:
         return [{"market": m, "trade_price": self.price(m),
                  "acc_trade_price_24h": self.values_24h.get(m, 50_000_000_000.0)} for m in markets]
 
-    def get_day_candles(self, market: str, count: int = 200) -> list[dict]:
+    def get_day_candles(self, market: str, count: int = 200, to: str | None = None) -> list[dict]:
         self.calls.append(f"candles:{market}")
         closes = self.closes[market]
         today = self.now.date()
@@ -115,7 +115,10 @@ class FakeUpbit:
                 "low_price": float(min(prev, close) * 0.99), "trade_price": float(close),
                 "candle_acc_trade_volume": 1.0, "candle_acc_trade_price": float(close),
             })
-        return list(reversed(rows))[:count]
+        rows = list(reversed(rows))                           # 최신순
+        if to is not None:
+            rows = [r for r in rows if r["candle_date_time_utc"] <= to]
+        return rows[:count]
 
     def get_orderbooks(self, markets) -> list[dict]:
         self.calls.append("orderbook")

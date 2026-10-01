@@ -139,10 +139,17 @@ class UpbitClient:
             result.extend(self._request("GET", "/ticker", params={"markets": ",".join(chunk)}))
         return result
 
-    def get_day_candles(self, market: str, count: int = 200) -> list[dict]:
-        """일봉 (최신순, 진행 중인 당일 봉 포함). count 최대 200."""
+    def get_day_candles(self, market: str, count: int = 200, to: str | None = None) -> list[dict]:
+        """
+        일봉 (최신순, 진행 중인 당일 봉 포함). count 최대 200.
+        to: 이 시각(UTC, 'YYYY-MM-DD HH:MM:SS') 이전 캔들만 조회 — 과거 이력 페이지네이션용
+            (backtest.py 가 사용. 실시간 매매 경로는 호출하지 않는다).
+        """
         count = max(1, min(int(count), 200))
-        return self._request("GET", "/candles/days", params={"market": market, "count": count})
+        params = {"market": market, "count": count}
+        if to:
+            params["to"] = to
+        return self._request("GET", "/candles/days", params=params)
 
     def get_orderbooks(self, markets: Sequence[str]) -> list[dict]:
         """호가창 (10개 마켓씩 나눠 조회)."""
