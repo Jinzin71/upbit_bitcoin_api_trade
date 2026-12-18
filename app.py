@@ -159,7 +159,8 @@ if is_upbit:
     import utils.upbit_api as upbit_api
     from tabs import (
         tab_connection, tab_market, tab_balance, tab_order,
-        tab_scheduled, tab_monitor, tab_dashboard, tab_log, tab_history,
+        tab_scheduled, tab_monitor, tab_dashboard, tab_log, tab_history, tab_agents,
+        tab_backtest,
     )
 
     st.sidebar.markdown("## 🔑 Upbit API 설정")
@@ -196,12 +197,12 @@ if is_upbit:
         return upbit_api.get_krw_tickers()
     tickers = load_tickers()
 
-    # 탭 구성 (9개)
+    # 탭 구성 (11개)
     (tab_conn, tab_mkt, tab_bal, tab_ord, tab_sch,
-     tab_mon, tab_his, tab_dash, tab_logs) = st.tabs([
+     tab_mon, tab_his, tab_dash, tab_logs, tab_agt, tab_bt) = st.tabs([
         "🔌 연결 상태", "📊 시세/차트/호가", "💰 잔고",
         "🛒 수동 주문", "⏰ 예약 주문", "🔭 전략 모니터링",
-        "📒 거래 내역", "📋 작업 대시보드", "📜 로그",
+        "📒 거래 내역", "📋 작업 대시보드", "📜 로그", "🤖 에이전트 팀", "🧪 백테스트·검증",
     ])
 
     with tab_conn:  tab_connection.render(upbit)
@@ -213,6 +214,8 @@ if is_upbit:
     with tab_his:   tab_history.render(upbit, tickers)
     with tab_dash:  tab_dashboard.render()
     with tab_logs:  tab_log.render()
+    with tab_agt:   tab_agents.render(upbit)
+    with tab_bt:    tab_backtest.render()
 
     # 자동 새로고침
     if auto_refresh:
