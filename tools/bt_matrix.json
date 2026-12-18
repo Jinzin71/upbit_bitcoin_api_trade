@@ -1,0 +1,14 @@
+[
+"--name base --score 0.35 --agree 3 --sl 8 --tr 5 --tp 10",
+"--name s30 --score 0.3 --agree 3 --sl 8 --tr 5 --tp 10",
+"--name s25 --score 0.25 --agree 3 --sl 8 --tr 5 --tp 10",
+"--name a2 --score 0.35 --agree 2 --sl 8 --tr 5 --tp 10",
+"--name tp15 --score 0.35 --agree 3 --sl 8 --tr 5 --tp 15",
+"--name tp12 --score 0.35 --agree 3 --sl 8 --tr 5 --tp 12",
+"--name sl6tp12 --score 0.35 --agree 3 --sl 6 --tr 5 --tp 12",
+"--name tr4tp12 --score 0.35 --agree 3 --sl 8 --tr 4 --tp 12",
+"--name s30tp12 --score 0.3 --agree 3 --sl 8 --tr 5 --tp 12",
+"--name s30a2 --score 0.3 --agree 2 --sl 8 --tr 5 --tp 10",
+"--name sl10tr6tp12 --score 0.35 --agree 3 --sl 10 --tr 6 --tp 12",
+"--name sl5tr3tp12 --score 0.35 --agree 3 --sl 5 --tr 3 --tp 12"
+]

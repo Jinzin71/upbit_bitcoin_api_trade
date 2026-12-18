@@ -1,0 +1,29 @@
+name: bt-search
+on:
+  push:
+    branches: [claude/bt-actions]
+    paths: ['tools/bt_matrix.json', '.github/workflows/bt-search.yml', 'tools/bt_search.py']
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: echo "matrix=$(python3 -c "import json;print(json.dumps(json.load(open('tools/bt_matrix.json'))))")" >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        args: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: python tools/bt_search.py ${{ matrix.args }} 2>&1 | grep -E "RESULT|Error|Traceback" || true
