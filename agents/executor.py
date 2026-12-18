@@ -24,12 +24,20 @@ class Executor:
 
     def __init__(self, cfg: AgentConfig, live: bool = False, upbit=None):
         """
-        live=True 는 cfg.live_trading_enabled 도 True 이고 upbit 객체가 있을 때만 허용.
+        live=True 는 cfg.live_trading_enabled 도 True 이고 upbit 객체가 있고,
+        현재 설정으로 백테스트 검증에 합격했을 때만 허용 (agents/validation.live_gate).
         """
+        from agents.validation import live_gate
         self.cfg = cfg
         self.live = bool(live and cfg.live_trading_enabled and upbit is not None)
         if live and not self.live:
             agent_log("실거래 요청됐지만 AGENT_LIVE_TRADING=true 또는 API 키가 없어 모의거래로 실행", "WARNING")
+        self.gate_reason = ""
+        if self.live:
+            ok, self.gate_reason = live_gate(cfg)
+            if not ok:
+                self.live = False
+                agent_log(f"실거래 관문 차단 → 모의거래로 실행: {self.gate_reason}", "WARNING")
         self.upbit = upbit
         self.path = os.path.join(STATE_DIR, f"agent_state_{'live' if self.live else 'paper'}.json")
         self.cash = cfg.paper_krw

@@ -73,6 +73,8 @@ class AgentConfig:
     live_trading_enabled: bool = field(default_factory=lambda: _env_bool("AGENT_LIVE_TRADING", False))
     paper_krw: float = field(default_factory=lambda: _env_float("AGENT_PAPER_KRW", 1_000_000))
     loop_seconds: int = field(default_factory=lambda: _env_int("AGENT_LOOP_SECONDS", 300))
+    # 실거래 전 백테스트 검증 합격 필수 (agents/validation.py 의 live_gate)
+    require_validation: bool = field(default_factory=lambda: _env_bool("AGENT_REQUIRE_VALIDATION", True))
 
     # ── 선택: 중앙 검토 LLM (키가 없으면 규칙 기반으로만 판단) ──
     # AGENT_LLM_PROVIDER: auto(기본: Claude 먼저, 한도·예산 소진 시 Gemini) / claude / gemini / none

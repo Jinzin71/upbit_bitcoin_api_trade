@@ -218,5 +218,62 @@ class TeamCycleTests(unittest.TestCase):
         self.assertTrue(os.path.exists(ex.path))
 
 
+def synthetic_histories(n=700, coins=4, seed=1) -> dict:
+    """가짜 과거 캔들 (BTC + 알트 몇 개, 추세·급락 섞인 랜덤워크)."""
+    rng = np.random.default_rng(seed)
+    idx = pd.date_range("2026-01-01", periods=n, freq="h")
+    out = {}
+    for k, t in enumerate(["KRW-BTC"] + [f"KRW-C{i}" for i in range(coins)]):
+        r = rng.normal(0.0004 * (k % 3), 0.012, n)
+        r[rng.integers(150, n, 3)] -= 0.07  # 급락 몇 번
+        close = 100 * np.cumprod(1 + r)
+        opn = np.r_[close[0], close[:-1]]
+        out[t] = pd.DataFrame({"open": opn, "high": np.maximum(opn, close) * 1.004,
+                               "low": np.minimum(opn, close) * 0.996, "close": close,
+                               "volume": rng.uniform(50, 150, n) * (1 + 3 * (rng.random(n) > 0.95))}, index=idx)
+    return out
+
+
+class BacktestValidationTests(unittest.TestCase):
+    """백테스트·검증·실거래 관문."""
+
+    def setUp(self):
+        """임시 검증 파일 경로."""
+        from agents import validation
+        self.v = validation
+        self.path = os.path.join(tempfile.mkdtemp(), "val.json")
+        self.cfg = AgentConfig()
+
+    def test_simulate_accounting(self):
+        """평가자산 기록, 지표 계산, 손절은 -8% 근처에서."""
+        from agents.backtest import simulate
+        res = simulate(synthetic_histories(), self.cfg)
+        m = res.metrics
+        self.assertEqual(m["bars"], 700 - 120)
+        self.assertGreater(m["trades"], 0)
+        for t in res.trades:
+            if t["reason"].startswith("손절"):
+                self.assertLess(t["exit"] / t["entry"] - 1, -0.07)
+        self.assertGreater(res.equity.min(), 0)
+
+    def test_validate_report_and_gate(self):
+        """검증 보고서 형식 + 관문: 불합격·설정 변경·기간 경과 시 차단."""
+        rep = self.v.validate(synthetic_histories(), self.cfg, folds=3, sensitivity=False)
+        self.assertIn(rep["verdict"], ("PASS", "FAIL"))
+        self.assertEqual(len(rep["folds"]), 3)
+        rep["verdict"] = "FAIL"
+        self.v.save_report(rep, self.path)
+        self.assertFalse(self.v.live_gate(self.cfg, self.path)[0])
+        rep["verdict"] = "PASS"
+        self.v.save_report(rep, self.path)
+        self.assertTrue(self.v.live_gate(self.cfg, self.path)[0])
+        self.cfg.stop_loss_pct = 5.0
+        self.assertIn("재검증", self.v.live_gate(self.cfg, self.path)[1])
+
+    def test_no_report_blocks_live(self):
+        """검증 기록이 없으면 실거래 불가."""
+        self.assertFalse(self.v.live_gate(self.cfg, self.path)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

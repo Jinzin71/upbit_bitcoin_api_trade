@@ -27,6 +27,21 @@ Claude 의 크레딧·사용 한도·예산이 소진되면 그날은 **Gemini(`
 LLM 은 **거부만 가능**하며, 키가 하나도 없으면 규칙만으로 판단합니다.
 Gemini 키는 [Google AI Studio](https://aistudio.google.com/apikey)에서 무료 등급으로 발급할 수 있습니다.
 
+## 백테스트·검증 부서 (실거래 관문)
+> AI 는 제안하고, 코드가 검증하고, 리스크가 최종 거부권을 갖는다. 사용자가 승인하기 전엔 실거래 없음.
+
+- **백테스트** (`agents/backtest.py`): 업비트 원화마켓 과거 캔들로 라이브와 **같은 에이전트 코드**를 돌립니다.
+  수수료 0.05%, 슬리피지 0.1%, 손절은 저가 기준으로 보수적으로 체결합니다.
+  과거 데이터가 없는 Whales·Liquidity·RugGate·LLM 검토는 빠지고, 종목은 현재 거래대금 상위라 생존 편향이 있습니다.
+- **검증** (`agents/validation.py`): 아래를 모두 통과해야 합격(PASS)입니다.
+  거래 30회 이상 · 손익비 1.2 이상 · 최대낙폭 -25% 이내 · 시간순 4구간 중 60% 이상 수익 · 가장 최근 구간 수익 · 매수 기준 ±0.1 에서도 손익비 1.0 이상
+- **실거래 관문**: 현재 설정으로 최근 30일 안에 합격해야 실거래가 열립니다. 설정(손절·익절·기준 점수 등)을 바꾸면 재검증해야 합니다.
+
+```bash
+python run_backtest.py                      # 거래대금 상위 15개, 1시간봉 2000개 (몇 분 걸림)
+python run_backtest.py --top 20 --count 3000 --interval minute240
+```
+
 ## 실행
 ```bash
 python run_agents.py            # 모의거래 1회
@@ -40,6 +55,7 @@ python -m unittest tests.test_agents -v
 ## .env 로 조정 가능한 값 (기본값)
 ```
 AGENT_LIVE_TRADING=false      AGENT_PAPER_KRW=1000000
+AGENT_REQUIRE_VALIDATION=true # 검증 합격 전 실거래 차단
 AGENT_STOP_LOSS_PCT=8         AGENT_TRAILING_PCT=5
 AGENT_TAKE_PROFIT_PCT=10      AGENT_TAKE_PROFIT_RATIO=0.5
 AGENT_RISK_PER_TRADE_PCT=1    AGENT_MAX_POSITION_PCT=20   AGENT_MAX_POSITIONS=3

@@ -10,6 +10,7 @@ from tabs import (
     tab_dashboard,
     tab_log,
     tab_agents,
+    tab_backtest,
     kis_tab_connection,
     kis_tab_market,
     kis_tab_balance,

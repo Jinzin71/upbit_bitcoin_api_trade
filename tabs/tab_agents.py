@@ -48,6 +48,15 @@ def _choose_mode(cfg, upbit) -> tuple[bool, bool]:
         st.warning("실거래를 사용할 수 없습니다 (AGENT_LIVE_TRADING=true 설정 및 API 키 연결 필요). "
                    "모의거래로 실행됩니다.")
         return False, True
+    try:
+        from agents.validation import live_gate
+        gate_ok, gate_reason = live_gate(cfg)
+    except Exception as e:
+        gate_ok, gate_reason = False, f"검증 관문 확인 실패: {e}"
+    if not gate_ok:
+        st.warning(f"실거래 관문 미통과: {gate_reason}. 모의거래로 실행됩니다. "
+                   "('🧪 백테스트·검증' 탭에서 검증 합격 필요)")
+        return False, True
     ok = st.checkbox("실제 자금으로 주문이 나가는 것을 이해하고 실거래를 실행합니다.",
                      key="agents_live_confirm")
     return True, ok
