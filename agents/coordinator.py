@@ -6,15 +6,51 @@ agents/coordinator.py
    - 거부권(veto)이 하나라도 있으면 탈락
    - 가중 평균 점수 ≥ buy_score_threshold
    - 찬성(점수 > 0.2) 에이전트 수 ≥ min_agree_agents
-2) 선택: GEMINI_API_KEY(무료 등급 가능) 또는 ANTHROPIC_API_KEY 가 있으면 LLM 이 2차 검토.
+2) 선택: LLM 2차 검토. Claude(ANTHROPIC_API_KEY)를 먼저 쓰고,
+   Claude 의 사용 한도·예산이 소진되거나 호출이 실패하면 Gemini(GEMINI_API_KEY)로 넘어간다.
    LLM 은 '거부'만 할 수 있고 새 매수를 추가할 수는 없다 (안전장치).
 """
 
 import json
+import os
+from datetime import date
+
 import requests
 
 from agents.base import Candidate, agent_log
 from agents.config import AgentConfig
+
+LLM_STATE_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "logs", "agent_llm_state.json")
+# Claude 가 이 오류를 내면 '한도/예산 소진'으로 보고 오늘 하루는 Gemini 만 쓴다
+EXHAUSTED_HINTS = ("credit balance", "billing", "spend limit", "quota", "usage limit")
+
+
+class LlmExhausted(Exception):
+    """사용 한도·예산 소진."""
+
+
+def _load_llm_state() -> dict:
+    """오늘 날짜 기준 Claude 사용 상태. 날짜가 바뀌면 초기화."""
+    today = date.today().isoformat()
+    try:
+        with open(LLM_STATE_PATH, encoding="utf-8") as f:
+            st = json.load(f)
+        if st.get("date") == today:
+            return st
+    except Exception:
+        pass
+    return {"date": today, "claude_calls": 0, "claude_exhausted": False}
+
+
+def _save_llm_state(st: dict):
+    """Claude 사용 상태 저장."""
+    try:
+        os.makedirs(os.path.dirname(LLM_STATE_PATH), exist_ok=True)
+        with open(LLM_STATE_PATH, "w", encoding="utf-8") as f:
+            json.dump(st, f)
+    except Exception as e:
+        agent_log(f"LLM 상태 저장 실패: {e}", "WARNING")
+
 
 WEIGHTS = {"Volume": 1.0, "Whales": 1.0, "Trend": 1.2, "VWAP": 1.2, "Regime": 0.8}
 AGREE_CUTOFF = 0.2
@@ -59,14 +95,17 @@ def _call_claude(prompt: str, cfg: AgentConfig) -> str:
               "messages": [{"role": "user", "content": prompt}]},
         timeout=30,
     )
+    if resp.status_code in (400, 402, 403) and any(h in resp.text.lower() for h in EXHAUSTED_HINTS):
+        raise LlmExhausted(f"HTTP {resp.status_code}: {resp.text[:200]}")
+    # 429(분당 요청 제한)·529(과부하)는 일시적 → 이번 호출만 Gemini 로 넘기고 소진 표시는 안 함
     resp.raise_for_status()
     return "".join(b.get("text", "") for b in resp.json().get("content", []))
 
 
-def _llm_review(buys: list[Candidate], cfg: AgentConfig) -> dict:
+def _llm_review(buys: list[Candidate], cfg: AgentConfig) -> tuple[str, dict]:
     """
-    검토 LLM(Gemini 또는 Claude)에게 매수 후보를 보여주고 {ticker: (승인여부, 사유)} 를 받는다.
-    실패하면 빈 dict (= 규칙 결과 유지).
+    검토 LLM 에게 매수 후보를 보여주고 (LLM 이름, {ticker: (승인여부, 사유)}) 를 받는다.
+    Claude → Gemini 순서로 시도. 모두 실패하면 ("", {}) (= 규칙 결과 유지).
     """
     brief = [{
         "ticker": c.ticker, "price": c.price, "change_24h_pct": round(c.change_24h_pct, 2),
@@ -79,17 +118,48 @@ def _llm_review(buys: list[Candidate], cfg: AgentConfig) -> dict:
         '반드시 JSON 만 출력: {"decisions":[{"ticker":"KRW-XXX","approve":true,"reason":"한 문장"}]}\n\n'
         + json.dumps(brief, ensure_ascii=False)
     )
-    name = "Gemini" if cfg.llm_provider == "gemini" else "Claude"
+    for provider in cfg.llm_providers:
+        name = PROVIDER_NAME[provider]
+        try:
+            if provider == "claude":
+                text = _claude_with_budget(prompt, cfg)
+            else:
+                text = _call_gemini(prompt, cfg)
+            return name, _parse_decisions(text)
+        except LlmExhausted as e:
+            agent_log(f"{name} 한도/예산 소진 → 다음 LLM 으로 전환: {e}", "WARNING")
+        except Exception as e:
+            agent_log(f"{name} 검토 실패 → 다음 LLM 으로 전환: {e}", "WARNING")
+    return "", {}
+
+
+PROVIDER_NAME = {"claude": "Claude", "gemini": "Gemini"}
+
+
+def _claude_with_budget(prompt: str, cfg: AgentConfig) -> str:
+    """오늘 Claude 가 소진 상태이거나 하루 호출 한도를 넘었으면 LlmExhausted, 아니면 호출."""
+    st = _load_llm_state()
+    if st["claude_exhausted"]:
+        raise LlmExhausted("오늘 이미 한도/예산 소진")
+    if cfg.claude_max_calls_per_day and st["claude_calls"] >= cfg.claude_max_calls_per_day:
+        raise LlmExhausted(f"하루 호출 한도 {cfg.claude_max_calls_per_day}회 도달")
+    st["claude_calls"] += 1
     try:
-        text = _call_gemini(prompt, cfg) if cfg.llm_provider == "gemini" else _call_claude(prompt, cfg)
-        text = text[text.find("{"): text.rfind("}") + 1]
-        out = {}
-        for d in json.loads(text).get("decisions", []):
-            out[d.get("ticker")] = (bool(d.get("approve")), str(d.get("reason", "")))
-        return out
-    except Exception as e:
-        agent_log(f"{name} 검토 실패 → 규칙 결과 유지: {e}", "WARNING")
-        return {}
+        return _call_claude(prompt, cfg)
+    except LlmExhausted:
+        st["claude_exhausted"] = True
+        raise
+    finally:
+        _save_llm_state(st)
+
+
+def _parse_decisions(text: str) -> dict:
+    """LLM 응답 JSON → {ticker: (승인여부, 사유)}"""
+    text = text[text.find("{"): text.rfind("}") + 1]
+    out = {}
+    for d in json.loads(text).get("decisions", []):
+        out[d.get("ticker")] = (bool(d.get("approve")), str(d.get("reason", "")))
+    return out
 
 
 def decide_all(cands: list[Candidate], cfg: AgentConfig) -> list[Candidate]:
@@ -97,9 +167,8 @@ def decide_all(cands: list[Candidate], cfg: AgentConfig) -> list[Candidate]:
     for c in cands:
         rule_decide(c, cfg)
     buys = [c for c in cands if c.decision == "BUY"]
-    name = "Gemini" if cfg.llm_provider == "gemini" else "Claude"
-    if buys and cfg.llm_provider:
-        review = _llm_review(buys, cfg)
+    if buys and cfg.llm_providers:
+        name, review = _llm_review(buys, cfg)
         for c in buys:
             if c.ticker in review and not review[c.ticker][0]:
                 c.decision = "HOLD"

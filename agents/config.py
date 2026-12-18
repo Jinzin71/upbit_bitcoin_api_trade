@@ -75,21 +75,25 @@ class AgentConfig:
     loop_seconds: int = field(default_factory=lambda: _env_int("AGENT_LOOP_SECONDS", 300))
 
     # ── 선택: 중앙 검토 LLM (키가 없으면 규칙 기반으로만 판단) ──
-    # AGENT_LLM_PROVIDER: auto(기본, Gemini 키 우선) / gemini / claude / none
+    # AGENT_LLM_PROVIDER: auto(기본: Claude 먼저, 한도·예산 소진 시 Gemini) / claude / gemini / none
     llm_provider_pref: str = field(default_factory=lambda: os.getenv("AGENT_LLM_PROVIDER", "auto").lower())
-    gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
-    gemini_model: str = field(default_factory=lambda: os.getenv("AGENT_GEMINI_MODEL", "gemini-3.5-flash-lite"))
     llm_api_key: str = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
     llm_model: str = field(default_factory=lambda: os.getenv("AGENT_LLM_MODEL", "claude-haiku-5-5"))
+    claude_max_calls_per_day: int = field(
+        default_factory=lambda: _env_int("AGENT_CLAUDE_MAX_CALLS_PER_DAY", 0))  # 0 = 무제한
+    gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
+    gemini_model: str = field(default_factory=lambda: os.getenv("AGENT_GEMINI_MODEL", "gemini-3.5-flash-lite"))
+
+    @property
+    def llm_providers(self) -> list[str]:
+        """검토 LLM 시도 순서. 예: ['claude', 'gemini']"""
+        pref = self.llm_provider_pref
+        order = {"auto": ["claude", "gemini"], "claude": ["claude"], "gemini": ["gemini"]}.get(pref, [])
+        keys = {"claude": self.llm_api_key, "gemini": self.gemini_api_key}
+        return [p for p in order if keys[p]]
 
     @property
     def llm_provider(self) -> str:
-        """실제로 쓸 검토 LLM: 'gemini' / 'claude' / '' (사용 안 함)."""
-        pref = self.llm_provider_pref
-        if pref == "none":
-            return ""
-        if pref in ("auto", "gemini") and self.gemini_api_key:
-            return "gemini"
-        if pref in ("auto", "claude") and self.llm_api_key:
-            return "claude"
-        return ""
+        """첫 번째로 시도할 검토 LLM: 'claude' / 'gemini' / '' (사용 안 함)."""
+        providers = self.llm_providers
+        return providers[0] if providers else ""

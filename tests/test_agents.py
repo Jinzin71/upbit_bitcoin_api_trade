@@ -140,30 +140,62 @@ class CoordinatorTests(unittest.TestCase):
 
 
 class LlmProviderTests(unittest.TestCase):
-    """검토 LLM 선택 규칙."""
+    """검토 LLM 순서: Claude 먼저, 한도·예산 소진 시 Gemini."""
 
-    def test_gemini_preferred_in_auto(self):
-        """auto 에서 두 키가 다 있으면 Gemini, Gemini 키만 없으면 Claude."""
-        cfg = AgentConfig()
-        cfg.llm_provider_pref, cfg.gemini_api_key, cfg.llm_api_key = "auto", "g", "c"
-        self.assertEqual(cfg.llm_provider, "gemini")
-        cfg.gemini_api_key = ""
-        self.assertEqual(cfg.llm_provider, "claude")
-        cfg.llm_provider_pref = "none"
-        self.assertEqual(cfg.llm_provider, "")
-
-    def test_gemini_reject_keeps_rule_safety(self):
-        """Gemini 가 거부하면 매수 취소 (응답은 가짜)."""
-        from unittest import mock
+    def setUp(self):
+        """LLM 상태 파일을 임시 경로로."""
         from agents import coordinator
-        cfg = AgentConfig()
-        cfg.llm_provider_pref, cfg.gemini_api_key = "gemini", "g"
-        c = Candidate("KRW-X", 1, 0, 0, opinions=[Opinion(n, 0.8, "") for n in ("Trend", "VWAP", "Volume")])
-        fake = '{"decisions":[{"ticker":"KRW-X","approve":false,"reason":"과열"}]}'
-        with mock.patch.object(coordinator, "_call_gemini", return_value=fake):
-            out = coordinator.decide_all([c], cfg)
+        self.co = coordinator
+        coordinator.LLM_STATE_PATH = os.path.join(tempfile.mkdtemp(), "llm.json")
+        self.cfg = AgentConfig()
+        self.cfg.llm_provider_pref, self.cfg.llm_api_key, self.cfg.gemini_api_key = "auto", "c", "g"
+        self.cfg.claude_max_calls_per_day = 0
+
+    def _cand(self):
+        """규칙상 매수 후보."""
+        return Candidate("KRW-X", 1, 0, 0, opinions=[Opinion(n, 0.8, "") for n in ("Trend", "VWAP", "Volume")])
+
+    def test_order(self):
+        """auto 는 Claude → Gemini, 키 없는 쪽은 빠짐."""
+        self.assertEqual(self.cfg.llm_providers, ["claude", "gemini"])
+        self.cfg.llm_api_key = ""
+        self.assertEqual(self.cfg.llm_providers, ["gemini"])
+        self.cfg.llm_provider_pref = "none"
+        self.assertEqual(self.cfg.llm_providers, [])
+
+    def test_claude_used_first(self):
+        """Claude 가 되면 Gemini 는 호출하지 않음."""
+        from unittest import mock
+        ok = '{"decisions":[{"ticker":"KRW-X","approve":true,"reason":"좋음"}]}'
+        with mock.patch.object(self.co, "_call_claude", return_value=ok), \
+                mock.patch.object(self.co, "_call_gemini") as gem:
+            out = self.co.decide_all([self._cand()], self.cfg)
+        gem.assert_not_called()
+        self.assertIn("Claude 승인", out[0].decision_reason)
+
+    def test_fallback_to_gemini_when_exhausted(self):
+        """Claude 예산 소진 → Gemini 가 검토, 같은 날 다음 호출은 Claude 를 건너뜀."""
+        from unittest import mock
+        no = '{"decisions":[{"ticker":"KRW-X","approve":false,"reason":"과열"}]}'
+        with mock.patch.object(self.co, "_call_claude", side_effect=self.co.LlmExhausted("credit balance")) as cl, \
+                mock.patch.object(self.co, "_call_gemini", return_value=no):
+            out = self.co.decide_all([self._cand()], self.cfg)
+            self.co.decide_all([self._cand()], self.cfg)
         self.assertEqual(out[0].decision, "HOLD")
         self.assertIn("Gemini 거부", out[0].decision_reason)
+        self.assertEqual(cl.call_count, 1)
+
+    def test_daily_call_cap(self):
+        """하루 호출 한도에 도달하면 Gemini 로."""
+        from unittest import mock
+        self.cfg.claude_max_calls_per_day = 1
+        ok = '{"decisions":[{"ticker":"KRW-X","approve":true,"reason":"좋음"}]}'
+        with mock.patch.object(self.co, "_call_claude", return_value=ok) as cl, \
+                mock.patch.object(self.co, "_call_gemini", return_value=ok) as gem:
+            self.co.decide_all([self._cand()], self.cfg)
+            out = self.co.decide_all([self._cand()], self.cfg)
+        self.assertEqual((cl.call_count, gem.call_count), (1, 1))
+        self.assertIn("Gemini 승인", out[0].decision_reason)
 
 
 class TeamCycleTests(unittest.TestCase):
