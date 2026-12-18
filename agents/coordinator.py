@@ -6,8 +6,8 @@ agents/coordinator.py
    - 거부권(veto)이 하나라도 있으면 탈락
    - 가중 평균 점수 ≥ buy_score_threshold
    - 찬성(점수 > 0.2) 에이전트 수 ≥ min_agree_agents
-2) 선택: ANTHROPIC_API_KEY 가 있으면 Claude 가 2차 검토.
-   Claude 는 '거부'만 할 수 있고 새 매수를 추가할 수는 없다 (안전장치).
+2) 선택: GEMINI_API_KEY(무료 등급 가능) 또는 ANTHROPIC_API_KEY 가 있으면 LLM 이 2차 검토.
+   LLM 은 '거부'만 할 수 있고 새 매수를 추가할 수는 없다 (안전장치).
 """
 
 import json
@@ -35,9 +35,37 @@ def rule_decide(c: Candidate, cfg: AgentConfig) -> Candidate:
     return c
 
 
+def _call_gemini(prompt: str, cfg: AgentConfig) -> str:
+    """Gemini generateContent REST 호출 → 응답 텍스트."""
+    resp = requests.post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{cfg.gemini_model}:generateContent",
+        headers={"x-goog-api-key": cfg.gemini_api_key, "content-type": "application/json"},
+        json={"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+              "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 800}},
+        timeout=30,
+    )
+    resp.raise_for_status()
+    parts = resp.json()["candidates"][0]["content"]["parts"]
+    return "".join(p.get("text", "") for p in parts)
+
+
+def _call_claude(prompt: str, cfg: AgentConfig) -> str:
+    """Claude Messages REST 호출 → 응답 텍스트."""
+    resp = requests.post(
+        "https://api.anthropic.com/v1/messages",
+        headers={"x-api-key": cfg.llm_api_key, "anthropic-version": "2023-06-01",
+                 "content-type": "application/json"},
+        json={"model": cfg.llm_model, "max_tokens": 800,
+              "messages": [{"role": "user", "content": prompt}]},
+        timeout=30,
+    )
+    resp.raise_for_status()
+    return "".join(b.get("text", "") for b in resp.json().get("content", []))
+
+
 def _llm_review(buys: list[Candidate], cfg: AgentConfig) -> dict:
     """
-    Claude 에게 매수 후보를 보여주고 {ticker: (승인여부, 사유)} 를 받는다.
+    검토 LLM(Gemini 또는 Claude)에게 매수 후보를 보여주고 {ticker: (승인여부, 사유)} 를 받는다.
     실패하면 빈 dict (= 규칙 결과 유지).
     """
     brief = [{
@@ -51,40 +79,33 @@ def _llm_review(buys: list[Candidate], cfg: AgentConfig) -> dict:
         '반드시 JSON 만 출력: {"decisions":[{"ticker":"KRW-XXX","approve":true,"reason":"한 문장"}]}\n\n'
         + json.dumps(brief, ensure_ascii=False)
     )
+    name = "Gemini" if cfg.llm_provider == "gemini" else "Claude"
     try:
-        resp = requests.post(
-            "https://api.anthropic.com/v1/messages",
-            headers={"x-api-key": cfg.llm_api_key, "anthropic-version": "2023-06-01",
-                     "content-type": "application/json"},
-            json={"model": cfg.llm_model, "max_tokens": 800,
-                  "messages": [{"role": "user", "content": prompt}]},
-            timeout=30,
-        )
-        resp.raise_for_status()
-        text = "".join(b.get("text", "") for b in resp.json().get("content", []))
+        text = _call_gemini(prompt, cfg) if cfg.llm_provider == "gemini" else _call_claude(prompt, cfg)
         text = text[text.find("{"): text.rfind("}") + 1]
         out = {}
         for d in json.loads(text).get("decisions", []):
             out[d.get("ticker")] = (bool(d.get("approve")), str(d.get("reason", "")))
         return out
     except Exception as e:
-        agent_log(f"Claude 검토 실패 → 규칙 결과 유지: {e}", "WARNING")
+        agent_log(f"{name} 검토 실패 → 규칙 결과 유지: {e}", "WARNING")
         return {}
 
 
 def decide_all(cands: list[Candidate], cfg: AgentConfig) -> list[Candidate]:
-    """모든 후보에 대해 합의를 내고, 매수 후보는 (설정 시) Claude 가 2차 검토."""
+    """모든 후보에 대해 합의를 내고, 매수 후보는 (설정 시) LLM 이 2차 검토."""
     for c in cands:
         rule_decide(c, cfg)
     buys = [c for c in cands if c.decision == "BUY"]
-    if buys and cfg.llm_api_key:
+    name = "Gemini" if cfg.llm_provider == "gemini" else "Claude"
+    if buys and cfg.llm_provider:
         review = _llm_review(buys, cfg)
         for c in buys:
             if c.ticker in review and not review[c.ticker][0]:
                 c.decision = "HOLD"
-                c.decision_reason += f" → Claude 거부: {review[c.ticker][1]}"
+                c.decision_reason += f" → {name} 거부: {review[c.ticker][1]}"
             elif c.ticker in review:
-                c.decision_reason += f" → Claude 승인: {review[c.ticker][1]}"
+                c.decision_reason += f" → {name} 승인: {review[c.ticker][1]}"
     cands.sort(key=lambda x: x.final_score, reverse=True)
     agent_log(f"[DEBATE] 매수 결정 {sum(c.decision == 'BUY' for c in cands)}개 / 후보 {len(cands)}개")
     return cands

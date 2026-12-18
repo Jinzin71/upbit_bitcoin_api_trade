@@ -139,6 +139,33 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(rule_decide(c, AgentConfig()).decision, "REJECT")
 
 
+class LlmProviderTests(unittest.TestCase):
+    """검토 LLM 선택 규칙."""
+
+    def test_gemini_preferred_in_auto(self):
+        """auto 에서 두 키가 다 있으면 Gemini, Gemini 키만 없으면 Claude."""
+        cfg = AgentConfig()
+        cfg.llm_provider_pref, cfg.gemini_api_key, cfg.llm_api_key = "auto", "g", "c"
+        self.assertEqual(cfg.llm_provider, "gemini")
+        cfg.gemini_api_key = ""
+        self.assertEqual(cfg.llm_provider, "claude")
+        cfg.llm_provider_pref = "none"
+        self.assertEqual(cfg.llm_provider, "")
+
+    def test_gemini_reject_keeps_rule_safety(self):
+        """Gemini 가 거부하면 매수 취소 (응답은 가짜)."""
+        from unittest import mock
+        from agents import coordinator
+        cfg = AgentConfig()
+        cfg.llm_provider_pref, cfg.gemini_api_key = "gemini", "g"
+        c = Candidate("KRW-X", 1, 0, 0, opinions=[Opinion(n, 0.8, "") for n in ("Trend", "VWAP", "Volume")])
+        fake = '{"decisions":[{"ticker":"KRW-X","approve":false,"reason":"과열"}]}'
+        with mock.patch.object(coordinator, "_call_gemini", return_value=fake):
+            out = coordinator.decide_all([c], cfg)
+        self.assertEqual(out[0].decision, "HOLD")
+        self.assertIn("Gemini 거부", out[0].decision_reason)
+
+
 class TeamCycleTests(unittest.TestCase):
     """전체 사이클 (모의거래)."""
 
@@ -147,7 +174,7 @@ class TeamCycleTests(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         executor_mod.STATE_DIR = tmp
         cfg = AgentConfig()
-        cfg.llm_api_key = ""
+        cfg.llm_provider_pref = "none"
         md = FakeMarket({"KRW-BTC": uptrend(), "KRW-AAA": uptrend(start=50), "KRW-BAD": uptrend()},
                         warnings={"KRW-BAD": True})
         ex = Executor(cfg, live=True, upbit=None)  # 키 없으면 강제로 모의거래

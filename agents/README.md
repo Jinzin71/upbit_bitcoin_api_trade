@@ -20,7 +20,9 @@ DEX 전용 신호(개발자 지갑, LP 락, 홀더 분포, X 인플루언서)는
 | Exit | TRADE | 8% 손절 · +10% 절반 익절 · 고점 대비 5% 트레일링 · 물타기 금지 | Exit |
 
 **중앙 판단(Coordinator)**: 가중 평균 점수 ≥ 0.35, 찬성 3명 이상, 거부권 없음 → 매수.
-`ANTHROPIC_API_KEY` 가 있으면 Claude(기본 `claude-haiku-5-5`)가 2차 검토하며, **거부만 가능**합니다.
+`GEMINI_API_KEY` 가 있으면 Gemini(기본 `gemini-3.5-flash-lite`)가 2차 검토하며, **거부만 가능**합니다.
+Gemini 키는 [Google AI Studio](https://aistudio.google.com/apikey)에서 무료 등급으로 발급할 수 있습니다 (무료 한도는 AI Studio 에서 확인).
+Gemini 키가 없고 `ANTHROPIC_API_KEY` 만 있으면 Claude 가 대신 검토합니다. 둘 다 없으면 규칙만으로 판단합니다.
 
 ## 실행
 ```bash
@@ -40,6 +42,8 @@ AGENT_TAKE_PROFIT_PCT=10      AGENT_TAKE_PROFIT_RATIO=0.5
 AGENT_RISK_PER_TRADE_PCT=1    AGENT_MAX_POSITION_PCT=20   AGENT_MAX_POSITIONS=3
 AGENT_SCAN_TOP_N=40           AGENT_MIN_TRADE_VALUE_24H=5000000000
 AGENT_BUY_SCORE=0.35          AGENT_MIN_AGREE=3           AGENT_CANDLE_INTERVAL=minute60
+GEMINI_API_KEY=               AGENT_GEMINI_MODEL=gemini-3.5-flash-lite
+AGENT_LLM_PROVIDER=auto       # auto(Gemini 우선) / gemini / claude / none
 ANTHROPIC_API_KEY=            AGENT_LLM_MODEL=claude-haiku-5-5
 ```
 

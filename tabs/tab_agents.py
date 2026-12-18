@@ -32,7 +32,7 @@ def _render_config(cfg):
     c[2].metric("익절(%)", cfg.take_profit_pct)
     c[3].metric("거래당 위험(%)", cfg.risk_per_trade_pct)
     c[4].metric("최대 보유 종목", cfg.max_open_positions)
-    c[5].metric("Claude 검토", "활성" if bool(cfg.llm_api_key) else "비활성")
+    c[5].metric("LLM 검토", {"gemini": "Gemini", "claude": "Claude"}.get(cfg.llm_provider, "비활성"))
 
 
 def _choose_mode(cfg, upbit) -> tuple[bool, bool]:
