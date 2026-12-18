@@ -12,11 +12,12 @@ agents/team.py
 from agents import analysts
 from agents.base import agent_log
 from agents.config import AgentConfig
-from agents.coordinator import decide_all
+from agents.coordinator import decide_all, rule_decide
 from agents.executor import Executor
 from agents.market_data import MarketData
 from agents.risk import SizerAgent, ExitAgent
-from agents.screening import screen
+from agents.screening import screen, MarketWarningGate, LiquidityGate
+from agents.base import Candidate
 
 TEAM_ROSTER = [
     ("Scanner", "SCAN", "원화마켓 거래대금 상위 코인 탐색"),
@@ -30,6 +31,44 @@ TEAM_ROSTER = [
     ("Sizer", "TRADE", "손절폭 기준 포지션 크기 계산"),
     ("Exit", "TRADE", "8% 손절 · 분할 익절 · 트레일링 스탑"),
 ]
+
+
+def debate(c: Candidate, cfg: AgentConfig, md: MarketData, regime=None) -> Candidate:
+    """후보 하나에 분석 에이전트 5명의 의견을 붙인다."""
+    df = md.ohlcv(c.ticker, cfg.candle_interval, 120)
+    if regime is None:
+        regime = analysts.regime_opinion(md.ohlcv("KRW-BTC", cfg.candle_interval, 120))
+    c.opinions = [
+        analysts.volume_opinion(df),
+        analysts.whale_opinion(md.trades(c.ticker)),
+        analysts.trend_opinion(df),
+        analysts.vwap_opinion(df),
+        regime,
+    ]
+    return c
+
+
+def analyze_ticker(ticker: str, cfg: AgentConfig, md: MarketData | None = None) -> dict:
+    """
+    단일 코인을 팀 전체가 평가 (주문 없음). 모니터링 탭에서 사용.
+    반환: {candidate, gates: [(에이전트, 통과여부, 사유)], df}
+    """
+    md = md or MarketData()
+    snap = md.tickers_snapshot([ticker])
+    if snap.empty:
+        return {}
+    r = snap.iloc[0]
+    c = Candidate(ticker, float(r["price"]), float(r["change_24h_pct"]), float(r["trade_value_24h"]))
+    gates = []
+    ok, why = MarketWarningGate().check(c, md)
+    gates.append(("RugGate", ok, why))
+    ok2, why2 = LiquidityGate().check(c, md, cfg)
+    gates.append(("Liquidity", ok2, why2))
+    debate(c, cfg, md)
+    rule_decide(c, cfg)  # 모니터링은 LLM 호출 없이 규칙만 (무료 한도 절약)
+    if not (ok and ok2) and c.decision == "BUY":
+        c.decision, c.decision_reason = "REJECT", f"필터 탈락: {why if not ok else why2}"
+    return {"candidate": c, "gates": gates, "df": md.ohlcv(ticker, cfg.candle_interval, 120)}
 
 
 def run_cycle(cfg: AgentConfig, executor: Executor, md: MarketData | None = None) -> dict:
@@ -65,14 +104,7 @@ def run_cycle(cfg: AgentConfig, executor: Executor, md: MarketData | None = None
     btc = md.ohlcv("KRW-BTC", cfg.candle_interval, 120)
     regime = analysts.regime_opinion(btc)
     for c in cands:
-        df = md.ohlcv(c.ticker, cfg.candle_interval, 120)
-        c.opinions = [
-            analysts.volume_opinion(df),
-            analysts.whale_opinion(md.trades(c.ticker)),
-            analysts.trend_opinion(df),
-            analysts.vwap_opinion(df),
-            regime,
-        ]
+        debate(c, cfg, md, regime)
     cands = decide_all(cands, cfg)
     report["candidates"] = [{
         "ticker": c.ticker, "price": c.price, "score": round(c.final_score, 3),
