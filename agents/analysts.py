@@ -110,7 +110,7 @@ def vwap_opinion(df: pd.DataFrame, window: int = 24, drop_pct: float = 5.0) -> O
 
 
 def regime_opinion(btc: pd.DataFrame) -> Opinion:
-    """비트코인이 50봉 이평 위면 우호적, 24봉 동안 5% 이상 빠졌으면 전체 매수 거부."""
+    """비트코인이 50봉 이평 위면 우호적. 24봉 5% 이상 급락하거나 하락 추세(이평 아래+이평 하락)면 전체 매수 거부."""
     if btc is None or len(btc) < 50:
         return Opinion("Regime", 0.0, "BTC 데이터 부족")
     c = btc["close"]
@@ -118,6 +118,12 @@ def regime_opinion(btc: pd.DataFrame) -> Opinion:
     chg = (c.iloc[-1] / c.iloc[-25] - 1) * 100 if len(c) >= 25 else 0.0
     if chg <= -5:
         return Opinion("Regime", -1.0, f"BTC 24봉 {chg:+.1f}% 급락 → 시장 위험", veto=True, data={"btc_chg": chg})
+    # 하락 추세 필터: 가격이 50봉 이평 아래이고 그 이평선 자체도 24봉 전보다 낮으면 신규 매수 거부
+    if len(c) >= 75:
+        ma50_prev = c.iloc[:-24].rolling(50).mean().iloc[-1]
+        if c.iloc[-1] < ma50 and ma50 < ma50_prev:
+            return Opinion("Regime", -1.0, f"BTC 하락 추세(이평 아래·이평 하락) → 신규 매수 중단 ({chg:+.1f}%)",
+                           veto=True, data={"btc_chg": chg})
     if c.iloc[-1] > ma50:
         return Opinion("Regime", 0.3, f"BTC 50봉 이평 위 ({chg:+.1f}%)", data={"btc_chg": chg})
     return Opinion("Regime", -0.4, f"BTC 50봉 이평 아래 ({chg:+.1f}%)", data={"btc_chg": chg})

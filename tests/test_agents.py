@@ -95,6 +95,17 @@ class AnalystTests(unittest.TestCase):
         closes = [100.0] * 80 + list(np.linspace(100, 90, 30))
         self.assertTrue(analysts.regime_opinion(make_df(closes)).veto)
 
+    def test_regime_veto_on_downtrend(self):
+        """BTC가 이평 아래이고 이평도 하락 중이면 완만한 하락이어도 거부권."""
+        closes = list(np.linspace(110, 100, 120))  # 24봉 하락폭 2% 미만, 이평 하락
+        op = analysts.regime_opinion(make_df(closes))
+        self.assertTrue(op.veto, op.reason)
+
+    def test_regime_no_veto_in_uptrend(self):
+        """BTC 상승 추세에서는 거부권 없음."""
+        closes = list(np.linspace(100, 110, 120))
+        self.assertFalse(analysts.regime_opinion(make_df(closes)).veto)
+
 
 class RiskTests(unittest.TestCase):
     """Sizer / Exit."""
