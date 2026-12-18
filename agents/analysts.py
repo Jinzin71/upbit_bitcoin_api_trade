@@ -127,3 +127,46 @@ def regime_opinion(btc: pd.DataFrame) -> Opinion:
     if c.iloc[-1] > ma50:
         return Opinion("Regime", 0.3, f"BTC 50봉 이평 위 ({chg:+.1f}%)", data={"btc_chg": chg})
     return Opinion("Regime", -0.4, f"BTC 50봉 이평 아래 ({chg:+.1f}%)", data={"btc_chg": chg})
+
+
+def breakout_opinion(df: pd.DataFrame, lookback: int = 48) -> Opinion:
+    """직전 lookback 봉 고점을 거래량 증가와 함께 돌파하면 매수, 고점 대비 크게 눌려 있으면 감점."""
+    if df is None or len(df) < lookback + 5:
+        return Opinion("Breakout", 0.0, "데이터 부족")
+    prev_high = df["high"].iloc[-lookback - 1:-1].max()
+    last = float(df["close"].iloc[-1])
+    vol_ratio = float(df["volume"].iloc[-3:].mean() / max(df["volume"].iloc[-23:-3].mean(), 1e-9))
+    gap = (last / prev_high - 1) * 100
+    if last > prev_high and vol_ratio >= 1.3:
+        return Opinion("Breakout", 0.8, f"{lookback}봉 고점 돌파, 거래량 {vol_ratio:.1f}배", data={"gap": gap})
+    if gap > -2:
+        return Opinion("Breakout", 0.2, f"고점 근접 ({gap:+.1f}%)", data={"gap": gap})
+    if gap < -10:
+        return Opinion("Breakout", -0.5, f"고점 대비 {gap:.1f}% 약세", data={"gap": gap})
+    return Opinion("Breakout", 0.0, f"고점 대비 {gap:+.1f}%", data={"gap": gap})
+
+
+def relstrength_opinion(df: pd.DataFrame, btc: pd.DataFrame, bars: int = 24) -> Opinion:
+    """최근 bars 봉 수익률이 BTC 보다 얼마나 강한지(상대강도)."""
+    if df is None or btc is None or len(df) <= bars or len(btc) <= bars:
+        return Opinion("RelStrength", 0.0, "데이터 부족")
+    own = (df["close"].iloc[-1] / df["close"].iloc[-bars - 1] - 1) * 100
+    ref = (btc["close"].iloc[-1] / btc["close"].iloc[-bars - 1] - 1) * 100
+    diff = own - ref
+    if diff >= 3:
+        return Opinion("RelStrength", 0.7, f"BTC 대비 {diff:+.1f}%p 강세", data={"diff": diff})
+    if diff >= 1:
+        return Opinion("RelStrength", 0.3, f"BTC 대비 {diff:+.1f}%p", data={"diff": diff})
+    if diff <= -3:
+        return Opinion("RelStrength", -0.6, f"BTC 대비 {diff:+.1f}%p 약세", data={"diff": diff})
+    return Opinion("RelStrength", 0.0, f"BTC 대비 {diff:+.1f}%p", data={"diff": diff})
+
+
+def signal_opinions(signal_set: str, df: pd.DataFrame, btc: pd.DataFrame, regime: Opinion) -> list:
+    """신호 세트별 분석 의견 목록(백테스트용). base=기존, rs_break=기존+돌파+상대강도, mom=모멘텀 중심."""
+    vol, trend, vwap = volume_opinion(df), trend_opinion(df), vwap_opinion(df)
+    if signal_set == "rs_break":
+        return [vol, trend, vwap, regime, breakout_opinion(df), relstrength_opinion(df, btc)]
+    if signal_set == "mom":
+        return [vol, trend, regime, breakout_opinion(df), relstrength_opinion(df, btc)]
+    return [vol, trend, vwap, regime]

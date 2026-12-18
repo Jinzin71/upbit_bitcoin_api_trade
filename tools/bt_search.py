@@ -29,12 +29,14 @@ def main():
     ap.add_argument("--count", type=int, default=17000)
     ap.add_argument("--holdout", type=int, default=1440)
     ap.add_argument("--mode", choices=["insample", "holdout"], default="insample")
+    ap.add_argument("--signal", default="base")
     ap.add_argument("--top", type=int, default=15)
     ap.add_argument("--folds", type=int, default=4)
     a = ap.parse_args()
 
     cfg = copy.copy(AgentConfig())
     cfg.candle_interval = a.interval
+    cfg.signal_set = a.signal
     cfg.buy_score_threshold = a.score
     cfg.min_agree_agents = a.agree
     cfg.stop_loss_pct, cfg.trailing_stop_pct, cfg.take_profit_pct = a.sl, a.tr, a.tp

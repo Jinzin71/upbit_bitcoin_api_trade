@@ -52,7 +52,7 @@ def _save_llm_state(st: dict):
         agent_log(f"LLM 상태 저장 실패: {e}", "WARNING")
 
 
-WEIGHTS = {"Volume": 1.0, "Whales": 1.0, "Trend": 1.2, "VWAP": 1.2, "Regime": 0.8}
+WEIGHTS = {"Volume": 1.0, "Whales": 1.0, "Trend": 1.2, "VWAP": 1.2, "Regime": 0.8, "Breakout": 1.2, "RelStrength": 1.2}
 AGREE_CUTOFF = 0.2
 
 

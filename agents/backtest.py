@@ -126,8 +126,7 @@ def simulate(histories: dict, cfg: AgentConfig, start: int = 0, end: int | None 
                     continue
                 w = df.iloc[p - WINDOW + 1: p + 1]
                 c = Candidate(t, float(w["close"].iloc[-1]), 0.0, 0.0)
-                c.opinions = [analysts.volume_opinion(w), analysts.trend_opinion(w),
-                              analysts.vwap_opinion(w), regime]
+                c.opinions = analysts.signal_opinions(cfg.signal_set, w, btc.iloc[i - WINDOW + 1: i + 1], regime)
                 if rule_decide(c, cfg).decision == "BUY":
                     cands.append(c)
 
