@@ -1,0 +1,20 @@
+[Unit]
+Description=Upbit Streamlit dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=magiciansace
+WorkingDirectory=/home/magiciansace/upbit_bitcoin_api_trade
+EnvironmentFile=-/home/magiciansace/upbit_bitcoin_api_trade/.env
+Environment=PYTHONUNBUFFERED=1
+# 외부 노출 방지를 위해 localhost 에만 바인딩 (SSH 터널로 접속)
+ExecStart=/home/magiciansace/upbit_bitcoin_api_trade/venv/bin/streamlit run app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true
+Restart=always
+RestartSec=10
+OOMScoreAdjust=500
+MemoryMax=500M
+
+[Install]
+WantedBy=multi-user.target
