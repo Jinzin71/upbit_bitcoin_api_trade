@@ -9,6 +9,7 @@ from tabs import (
     tab_history,
     tab_dashboard,
     tab_log,
+    tab_agents,
     kis_tab_connection,
     kis_tab_market,
     kis_tab_balance,
