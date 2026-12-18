@@ -26,4 +26,6 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt
-      - run: python tools/bt_search.py ${{ matrix.args }} 2>&1 | grep -E "RESULT|Error|Traceback" || true
+      - run: python tools/bt_search.py ${{ matrix.args }} 2>&1 | grep -vi streamlit | tail -15
+        env:
+          PYTHONPATH: ${{ github.workspace }}
