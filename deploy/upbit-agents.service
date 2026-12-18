@@ -1,0 +1,21 @@
+[Unit]
+Description=Upbit multi-agent trading team (paper trading by default)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=magiciansace
+WorkingDirectory=/home/magiciansace/upbit_bitcoin_api_trade
+EnvironmentFile=-/home/magiciansace/upbit_bitcoin_api_trade/.env
+Environment=PYTHONUNBUFFERED=1
+# 모의거래 기본값. 실거래는 --live 를 붙이고 .env 에 AGENT_LIVE_TRADING=true 도 필요
+ExecStart=/home/magiciansace/upbit_bitcoin_api_trade/venv/bin/python run_agents.py --loop
+Restart=always
+RestartSec=10
+# 메모리 1GB 머신 보호: 이 서비스가 OOM 우선 종료 대상이 되도록 함
+OOMScoreAdjust=200
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target
