@@ -54,6 +54,7 @@ class AgentConfig:
     candle_interval: str = field(default_factory=lambda: os.getenv("AGENT_CANDLE_INTERVAL", "minute60"))
 
     # ── 토론(합의) ──
+    regime_strict: int = field(default_factory=lambda: int(os.getenv("AGENT_REGIME_STRICT", "0")))  # 0 기본 / 1 BTC 이평 아래 매수 금지 / 2 이평 하락도 금지
     signal_set: str = field(default_factory=lambda: os.getenv("AGENT_SIGNAL_SET", "base"))  # base / rs_break / mom (백테스트 탐색용)
     buy_score_threshold: float = field(default_factory=lambda: _env_float("AGENT_BUY_SCORE", 0.35))
     min_agree_agents: int = field(default_factory=lambda: _env_int("AGENT_MIN_AGREE", 3))

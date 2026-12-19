@@ -118,7 +118,7 @@ def simulate(histories: dict, cfg: AgentConfig, start: int = 0, end: int | None 
                     positions.pop(t)
 
         # 2) DEBATE — 미보유 코인 평가 (Whales 는 과거 데이터 없어 제외)
-        regime = analysts.regime_opinion(btc.iloc[i - WINDOW + 1: i + 1])
+        regime = analysts.regime_opinion(btc.iloc[i - WINDOW + 1: i + 1], cfg.regime_strict)
         cands = []
         if not regime.veto and len(positions) < cfg.max_open_positions:
             for t, (df, p) in bars.items():

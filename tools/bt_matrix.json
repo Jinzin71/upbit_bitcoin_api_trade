@@ -1,6 +1,20 @@
 [
-"--name HO_dbas35x15 --mode holdout --interval day --count 9000 --holdout 720 --signal base --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
-"--name HO_dbas35x10 --mode holdout --interval day --count 9000 --holdout 720 --signal base --score 0.35 --agree 3 --sl 8 --tr 5 --tp 10",
-"--name HO_drs40x15 --mode holdout --interval day --count 9000 --holdout 720 --signal rs_break --score 0.4 --agree 3 --sl 10 --tr 7 --tp 15",
-"--name HO_dmom35x15 --mode holdout --interval day --count 9000 --holdout 720 --signal mom --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15"
+"--name S1_e60_bas --interval minute60 --count 17000 --holdout 1440 --strict 1 --signal base --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S1_e60_mom --interval minute60 --count 17000 --holdout 1440 --strict 1 --signal mom --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S1_e60_rs_ --interval minute60 --count 17000 --holdout 1440 --strict 1 --signal rs_break --score 0.4 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S2_e60_bas --interval minute60 --count 17000 --holdout 1440 --strict 2 --signal base --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S2_e60_mom --interval minute60 --count 17000 --holdout 1440 --strict 2 --signal mom --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S2_e60_rs_ --interval minute60 --count 17000 --holdout 1440 --strict 2 --signal rs_break --score 0.4 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S1_240_bas --interval minute240 --count 4500 --holdout 360 --strict 1 --signal base --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S1_240_mom --interval minute240 --count 4500 --holdout 360 --strict 1 --signal mom --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S1_240_rs_ --interval minute240 --count 4500 --holdout 360 --strict 1 --signal rs_break --score 0.4 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S2_240_bas --interval minute240 --count 4500 --holdout 360 --strict 2 --signal base --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S2_240_mom --interval minute240 --count 4500 --holdout 360 --strict 2 --signal mom --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S2_240_rs_ --interval minute240 --count 4500 --holdout 360 --strict 2 --signal rs_break --score 0.4 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S1_day_bas --interval day --count 9000 --holdout 720 --strict 1 --signal base --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S1_day_mom --interval day --count 9000 --holdout 720 --strict 1 --signal mom --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S1_day_rs_ --interval day --count 9000 --holdout 720 --strict 1 --signal rs_break --score 0.4 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S2_day_bas --interval day --count 9000 --holdout 720 --strict 2 --signal base --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S2_day_mom --interval day --count 9000 --holdout 720 --strict 2 --signal mom --score 0.35 --agree 3 --sl 10 --tr 7 --tp 15",
+"--name S2_day_rs_ --interval day --count 9000 --holdout 720 --strict 2 --signal rs_break --score 0.4 --agree 3 --sl 10 --tr 7 --tp 15"
 ]
